@@ -7,27 +7,89 @@ h1 { font-size: clamp(2rem, 5vw, 3.3rem); letter-spacing: -0.045em; line-height:
 h2 { font-size: 1.28rem; margin: 0 0 0.65rem; }
 section { border: 1px solid #cbdbd5; border-radius: 1rem; background: white; margin-top: 1rem; padding: clamp(1rem, 4vw, 1.6rem); }
 .actions, .links { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: center; }
-button, input, textarea { font: inherit; }
+button, input, textarea, select { font: inherit; }
 button { border: 0; border-radius: 0.55rem; background: #125b4b; color: white; padding: 0.65rem 1rem; min-height: 44px; cursor: pointer; }
 button:disabled { background: #e3e9e6; color: #4d605a; cursor: default; }
 a { color: #125b4b; }
 summary { cursor: pointer; font-weight: 600; }
 textarea { display: block; width: 100%; margin-top: 0.4rem; padding: 0.65rem; border: 1px solid #70867e; border-radius: 0.5rem; }
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; border: 1px solid #dce6e2; border-radius: 0.6rem; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 0.65rem; text-align: left; vertical-align: top; border-bottom: 1px solid #dce6e2; }
 thead { background: #e8f2ed; }
-td:nth-child(2) { font-weight: 700; font-variant-numeric: tabular-nums; }
+tbody th { font-weight: 600; }
+tbody tr:nth-child(even) { background: #f6faf8; }
+tbody tr:last-child > * { border-bottom: 0; }
+td:nth-child(2) { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td:last-child { color: #3e665c; overflow-wrap: anywhere; }
 .notice { padding: 0.65rem 1rem; border-radius: 0.5rem; background: #fff2d6; margin: 0.75rem 0; }
 .error { background: #fce8e5; }
 .notice ul { margin: 0.35rem 0; padding-left: 1.3rem; }
 input[type=file] { display: block; max-width: 100%; }
+.import-drop { border: 1px dashed #70998c; border-radius: 0.65rem; padding: 0.85rem; margin-bottom: 0.8rem; background: #f6faf8; }
+.import-drop[data-dragging] { border-color: #125b4b; background: #e5f3eb; }
+.import-drop label { display: block; font-weight: 600; }
+.import-drop input { margin-top: 0.4rem; font-weight: 400; }
+#manual-entry, #combine-entry { margin-bottom: 0.8rem; }
+#draft-status:empty { display: none; }
+#manual-form .scope > div { width: min(100%, 15rem); }
+#manual-form input[aria-invalid="true"] { border-color: #a94639; background: #fff8f6; }
+.field-error:not([hidden]) { display: block; margin-top: 0.25rem; color: #84352a; font-size: 0.9rem; overflow-wrap: anywhere; }
+#note-count { margin-block: 0.25rem; color: #3e665c; font-size: 0.9rem; }
+#note[aria-invalid="true"] { border-color: #a94639; }
 .scope { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-bottom: 1rem; }
 .scope label { min-width: min(100%, 13rem); }
 .scope input { display: block; width: 100%; margin-top: 0.4rem; padding: 0.45rem; border: 1px solid #70867e; border-radius: 0.5rem; min-height: 44px; color: inherit; }
+.scope input[aria-invalid="true"] { border-color: #a94639; background: #fff8f6; }
+#scope-status { margin: 0 0 0.45rem; }
+.recent-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 #revision { border-left: 3px solid #70998c; padding: 0.15rem 0.8rem; margin: 0.75rem 0 1rem; overflow-wrap: anywhere; }
 #revision p, #revision ul { margin: 0.4rem 0; }
+#approval-context { margin-bottom: 1rem; padding: 0.6rem 0.85rem; background: #f6faf8; border: 1px solid #dce6e2; border-radius: 0.6rem; }
+#approval-context dl { display: flex; flex-wrap: wrap; gap: 0.35rem 1.5rem; margin: 0 0 0.4rem; }
+#approval-context dl > div { min-width: 0; }
+#approval-context dt { color: #3e665c; font-size: 0.9rem; }
+#approval-context dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+#revision-history { margin-block: 0.75rem 1rem; }
+#history-backup { margin-block: 0.75rem 1rem; }
+#backup-status:empty { display: none; }
+#register-status:empty { display: none; }
+#timer-figures { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+#timer-figures dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+#revision-entries { padding-inline-start: 1.5rem; }
+#revision-entries li { margin-block: 0.5rem; overflow-wrap: anywhere; }
+#archive-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.75rem; }
+#archive-totals[hidden] { display: none; }
+#archive-totals > div { padding: 0.55rem 0.75rem; background: #f6faf8; border: 1px solid #dce6e2; border-radius: 0.4rem; }
+#archive-totals dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+#archive-revision { min-height: 44px; max-width: 100%; }
+#archive-source-rows dd { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
+#archive-comparison h3 { font-size: 1.05rem; margin-bottom: 0.5rem; }
+#status { border-left: 3px solid #70998c; padding: 0.65rem 0.8rem; background: #eef3f1; }
+#status[data-tone="blocked"] { border-color: #a94639; background: #fce8e5; }
+#status[data-tone="approved"] { border-color: #125b4b; background: #e5f3eb; }
+#handoff { margin-top: 1rem; }
+#handoff label { font-weight: 600; }
+.verify-export { margin-top: 1rem; }
+#verify-status:empty { display: none; }
+@media (max-width: 34rem) {
+  th, td { padding: 0.45rem; }
+}
 footer { margin: 1rem 0.25rem 0; color: #3e665c; font-size: 0.9rem; }
 .secondary:not(:disabled) { background: #fff; color: #125b4b; border: 1px solid #70867e; }
 #identity { overflow-wrap: anywhere; }
+#recover-import { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 :focus-visible { outline: 3px solid #276fba; outline-offset: 3px; }
+
+#printed-close, #print-instruction { display: none; }
+@media print {
+  body { margin: 0; background: white; color: black; font: 11pt/1.4 system-ui, sans-serif; }
+  main { display: none; }
+  #printed-close:not([hidden]) { display: block; }
+  #printed-close[hidden] + #print-instruction { display: block; }
+  #printed-close h1 { font-size: 22pt; letter-spacing: normal; }
+  #printed-close dl > div { display: grid; grid-template-columns: 1fr 2fr; gap: 0.5rem; padding: 0.25rem 0; border-bottom: 1px solid #ddd; break-inside: avoid; }
+  #printed-close dd { margin: 0; overflow-wrap: anywhere; }
+  #print-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+  @page { margin: 16mm; }
+}

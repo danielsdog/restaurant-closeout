@@ -35,10 +35,13 @@ function verifyExport(file, expected) {
   return { number: Number(match[1]), id: match[2], replaces: match[3] };
 }
 
-export async function runFictionalReconciliation({ scope, fixture, upload, approve, download, click, inspect, note }) {
+export async function runFictionalReconciliation({ scope, fixture, upload, approve, download, click, inspect, note, evaluate, until }) {
   assert(source.fictional && accepted.fictional);
-  for (const [index, close] of source.closes.entries()) {
-    const report = accepted.reports[index];
+  assert.equal(source.closes.length, accepted.reports.length);
+  for (const close of source.closes) {
+    const matchingReports = accepted.reports.filter(report => report.fields[1] === close.businessDate);
+    assert.equal(matchingReports.length,1,"Expected one accepted report for " + close.businessDate);
+    const [report] = matchingReports;
     const label = "fictional-close-" + report.case;
     await scope(source.store, close.businessDate);
     const atDeadline = await fixture(label + "-deadline", csvAsOf(close, close.deadline));
@@ -63,18 +66,61 @@ export async function runFictionalReconciliation({ scope, fixture, upload, appro
       continue;
     }
 
+    if (report.case === "D") {
+      assert.match(state.issues,/Net sales are zero/);
+      assert.match(state.measures,/Unavailable/);
+      await scope(source.store, close.deadline.slice(0, 10));
+      assert.match((await inspect()).mismatch,/2026-12-05.*2026-12-04/);
+      assert(!(await inspect()).approve);
+      await scope(source.store, close.businessDate);
+      await approve();
+      assert.equal(verifyExport(await download("export"), report.fields).number,1);
+      continue;
+    }
+
+    assert.equal(report.case,"C");
+    await note("Fictional inventory and labor corrections");
     await approve();
     const original = verifyExport(await download("export"), report.originalFields);
+    const broken = (await readFile(atDeadline,"utf8")).replace(",2040.00", ",");
+    const failed = await upload(await fixture(label + "-broken-replacement", broken));
+    assert(!failed.approve && !failed.export);
+    assert.match(failed.issues,/missing food_cost/);
+    assert(await evaluate("document.querySelector('#note').disabled"));
+    await click("recover-import");
+    const recovered = await inspect();
+    assert.match(recovered.identity,/fictional-close-C-deadline/);
+    assert.match(recovered.measures,/\$2,040\.00/);
+    assert(!recovered.export);
+    assert.equal(await evaluate("document.querySelector('#note').value"),"Fictional inventory and labor corrections");
     const corrected = await fixture(label + "-replacement", csvAsOf(close, report.acceptedAt));
     const replacement = await upload(corrected);
     assert.match(replacement.revision, /revision 1/);
     assert.match(replacement.revision, /\$2,040\.00 → \$1,938\.00/);
+    assert.match(replacement.revision, /Food cost percentage: 30\.00% → 28\.50%/);
+    assert.match(replacement.revision, /Labor variance: \+2\.50 h → \+2\.00 h/);
     assert(!replacement.export);
-    await note("Fictional inventory and labor corrections");
+    assert.equal(await evaluate("document.querySelector('#note').value"),"Fictional inventory and labor corrections");
     await approve();
     const latest = verifyExport(await download("export"), report.fields);
     assert.equal(latest.number, original.number + 1);
     assert.equal(latest.replaces, original.id);
+    await click("prepare-handoff");
+    await until("!document.querySelector('#handoff').hidden");
+    const message = await evaluate("document.querySelector('#handoff-message').value");
+    assert(message.includes("DEMO-RECON · business date 2026-12-03"));
+    assert(message.includes("Revision: 2"));
+    assert(message.includes("Report ID: " + latest.id));
+    assert(message.includes("Replaces report ID: " + original.id));
+    assert(!message.includes("1938") && !message.includes("Fictional inventory"));
+    assert.equal(await evaluate("document.activeElement.id"),"handoff-message");
+    const history = await evaluate("document.querySelector('#revision-entries').textContent");
+    assert(history.includes("Revision 2 · current locally") && history.includes(latest.id));
+    assert(history.includes("Revision 1 · superseded") && history.includes(original.id));
+    await scope(source.store, source.closes[0].businessDate);
+    assert.equal(await evaluate("document.querySelector('#handoff-message').value"),"");
+    assert.equal(await evaluate("document.querySelector('#note').value"),"");
+    assert(await evaluate("document.querySelector('#recover-row').hidden"));
   }
-  console.log("Three fictional closes: deadline match, late-only match with blocked original, and linked correction match the fixture reports.");
+  console.log("Four fictional closes: deadline match, late-only data, linked correction, and zero sales at an after-midnight deadline.");
 }

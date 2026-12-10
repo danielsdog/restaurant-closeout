@@ -1,0 +1,17 @@
+Restaurant Closeout | Offline demo
+
+1. Extract the whole ZIP. Keep the HTML, CSS, JavaScript and sample files together.
+2. Open index.html in Chrome or Edge. You can double-click it from the extracted folder.
+3. Click Load fictional demo. Review the sales, food cost and labor figures.
+   If prompted, confirm this is the first approval for the fictional close.
+   Approve the closeout and download the CSV.
+4. Choose sample-errors.csv to see approval blocked and read the error messages.
+5. Choose sample-corrected.csv. Food cost should change from $1,920.00 to
+   $1,856.00, or 30.00% to 29.00%. Review and approve the replacement.
+6. Check Report history and verification for the current and earlier approval.
+   Verify the downloaded CSV or prepare the handoff from the approved report.
+
+The samples are fictional. No Node.js, server, sign-in or network is required to
+run the demo. The app saves approved figures and revision identifiers in the
+browser's local storage. Use the CSV files when moving reports between devices.
+Keep using the store's official reporting process during any shadow pilot.

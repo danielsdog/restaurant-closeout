@@ -6,20 +6,53 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Restaurant Closeout</title>
 <link rel="stylesheet" href="style.css">
+<script src="closeout-data.js" defer></script>
+<script src="closeout-export.js" defer></script>
 <script src="revisions.js" defer></script>
 <script src="closeout.js" defer></script>
+<script src="pilot-timer.js" defer></script>
 </head>
 <body>
 <main>
-<header><p class="eyebrow">Nightly reporting</p><h1>Restaurant closeout</h1><p>Import totals for one store and one business date, then review and approve the closeout.</p></header>
+<header><p class="eyebrow">Nightly reporting</p><h1>Restaurant closeout</h1><p>Import or enter totals for one store and one business date, then review and approve the closeout.</p></header>
 <section aria-labelledby="import-heading">
-<h2 id="import-heading">Import totals</h2>
+<h2 id="import-heading">Add totals</h2>
 <p id="scope-help">Enter the store and business date you intend to close. Use the store’s trading date.</p>
 <div class="scope" aria-describedby="scope-help">
-<label for="expected-store">Expected store ID <input id="expected-store" type="text" maxlength="64" spellcheck="false" autocomplete="off"></label>
-<label for="expected-date">Expected business date <input id="expected-date" type="date" autocomplete="off"></label>
+<label for="expected-store">Expected store ID <input id="expected-store" type="text" spellcheck="false" autocomplete="off" aria-describedby="scope-help"></label>
+<label for="expected-date">Expected business date <input id="expected-date" type="date" autocomplete="off" aria-describedby="scope-help"></label>
 </div>
-<div class="actions"><button id="demo" type="button">Load fictional demo</button><label for="upload">Upload prototype CSV <input id="upload" type="file" accept=".csv,text/csv"></label></div>
+<div class="recent-dates">
+<button id="find-recent" type="button" class="secondary" disabled>Find recent approved dates</button>
+<label id="recent-label" for="recent-date" hidden>Recent dates in this browser <select id="recent-date"></select></label>
+<span id="recent-status" role="status"></span>
+</div>
+<p><button id="download-template" class="secondary" type="button" disabled>Download blank CSV template</button></p>
+<div id="import-drop" class="import-drop">
+<label for="upload">Choose a closeout CSV or drop it here <input id="upload" type="file" accept=".csv,text/csv"></label>
+</div>
+<details id="combine-entry">
+<summary>Combine two source CSVs</summary>
+<p>Select two prototype CSVs for the same store and business date. Include each of the four metrics once across both files.</p>
+<label for="combine-files">Choose two CSV files <input id="combine-files" type="file" accept=".csv,text/csv" multiple></label>
+</details>
+<details id="manual-entry">
+<summary>Enter totals manually</summary>
+<p>Use the expected store and date above. Enter nonnegative amounts with up to two decimal places.</p>
+<form id="manual-form">
+<div class="scope">
+<div><label for="manual-net_sales">Net sales (USD)</label><input id="manual-net_sales" type="text" inputmode="decimal" autocomplete="off" aria-describedby="error-net_sales"><span id="error-net_sales" class="field-error" hidden></span></div>
+<div><label for="manual-food_cost">Food cost (USD)</label><input id="manual-food_cost" type="text" inputmode="decimal" autocomplete="off" aria-describedby="error-food_cost"><span id="error-food_cost" class="field-error" hidden></span></div>
+<div><label for="manual-actual_labor_hours">Actual labor (hours)</label><input id="manual-actual_labor_hours" type="text" inputmode="decimal" autocomplete="off" aria-describedby="error-actual_labor_hours"><span id="error-actual_labor_hours" class="field-error" hidden></span></div>
+<div><label for="manual-scheduled_labor_hours">Scheduled labor (hours)</label><input id="manual-scheduled_labor_hours" type="text" inputmode="decimal" autocomplete="off" aria-describedby="error-scheduled_labor_hours"><span id="error-scheduled_labor_hours" class="field-error" hidden></span></div>
+</div>
+<div class="actions"><button id="manual-submit" type="submit" disabled>Review entered totals</button>
+<button id="download-draft" type="button" class="secondary" disabled>Download unapproved draft</button></div>
+<p><label for="load-draft">Resume an unapproved draft <input id="load-draft" type="file" accept=".csv,text/csv" disabled></label></p>
+<p id="draft-status" role="status"></p>
+</form>
+</details>
+<button id="demo" class="secondary" type="button">Load fictional demo</button>
 <p class="links"><a href="sample-clean.csv" download>Download clean sample</a><a href="sample-corrected.csv" download>Download corrected sample</a><a href="sample-errors.csv" download>Download error sample</a></p>
 <details><summary>Prototype CSV format</summary><p>Use the header <code>store_id,business_date,metric,value</code> and one row per metric for a single store and date. Store IDs are case-sensitive and start with a letter or digit. Use up to 64 letters, digits, hyphens or underscores. Business dates use YYYY-MM-DD. Use plain nonnegative numbers with up to two decimal places, without currency symbols or thousands separators.</p><p>Required metrics are <code>net_sales</code>, <code>food_cost</code>, <code>actual_labor_hours</code>, and <code>scheduled_labor_hours</code>. Sales and food cost are in USD. Labor values are aggregate hours. The store ID, date, and metric together identify a record.</p></details>
 </section>
@@ -28,22 +61,133 @@
 <p id="identity">Load a demo or upload a CSV to begin.</p>
 <div id="issues" role="status"></div>
 <p id="retry-import-row" hidden><a id="retry-import" href="#upload">Return to file upload</a></p>
-<p id="scope-status" class="notice error" role="status" hidden></p>
-<div class="table-wrap" id="review" hidden><table><thead><tr><th scope="col">Measure</th><th scope="col">Result</th><th scope="col">Source or calculation</th></tr></thead><tbody id="measures"></tbody></table></div>
+<p id="manual-followup" hidden><a id="manual-return" href="#manual-entry">Return to manual entry</a></p>
+<p id="manual-draft-warning" class="notice" hidden>The manual entries have changed. Review them again to update the figures below.</p>
+<div id="scope-feedback" class="notice error" hidden>
+<p id="scope-status" role="status"></p>
+<div class="actions"><a id="scope-upload" href="#upload">Choose another file</a><a id="check-scope" href="#expected-store">Check expected store and date</a></div>
+</div>
+<p id="recover-row" hidden><button id="recover-import" class="secondary" type="button">Review previous file</button></p>
+<div id="manual-recovery" hidden>
+<p>Keep the valid figures from this file and fill the missing or invalid ones. This replaces the current manual entries.</p>
+<button id="repair-source" class="secondary" type="button">Use valid figures in manual entry</button>
+</div>
+<div class="table-wrap" id="review" hidden tabindex="0" role="region" aria-label="Closeout measures"><table><thead><tr><th scope="col">Measure</th><th scope="col">Result</th><th scope="col">Source or calculation</th></tr></thead><tbody id="measures"></tbody></table></div>
 <p id="review-next" hidden><a href="#approve-heading">Go to approval</a></p>
 </section>
 <section aria-labelledby="approve-heading">
 <h2 id="approve-heading" tabindex="-1">Approve and export</h2>
+<div id="approval-context" hidden>
+<dl>
+<div><dt>Store</dt><dd id="approval-store"></dd></div>
+<div><dt>Business date</dt><dd id="approval-date"></dd></div>
+<div><dt>Source</dt><dd id="approval-source"></dd></div>
+</dl>
+<a href="#review-heading">Back to review</a>
+</div>
+<p id="history-alert" class="notice" hidden><span role="status">Another tab changed the local approval history for this close.</span> <button id="review-newer" type="button" class="secondary">Review latest revision</button></p>
 <div id="revision" role="status" hidden></div>
 <p id="restore-warning" class="notice" hidden><label><input id="restore" type="checkbox"> I checked the source and intend to restore figures from an older revision.</label></p>
 <p id="first-approval-warning" class="notice" hidden><label><input id="first-approval" type="checkbox"> I checked with admin or the closeout archive and confirmed this is the first approval for this store and date.</label><br>If a report already exists, use the usual correction process and tell the GM.</p>
 <label for="note">Manager note (optional)</label>
-<textarea id="note" rows="3" maxlength="500" autocomplete="off" spellcheck="false" placeholder="Add context for the recipient" aria-describedby="note-help"></textarea>
-<p id="note-help">Use up to 500 characters and keep employee or customer details out of the note. A new import or scope change clears the note and approval.</p>
+<textarea id="note" rows="3" autocomplete="off" spellcheck="false" placeholder="Add context for the recipient" aria-describedby="note-help note-problem" disabled></textarea>
+<p id="note-help">Use up to 500 characters and keep employee or customer details out of the note. Review and approve again after each import.</p>
+<p id="note-count" aria-hidden="true">0 / 500 characters</p>
+<p id="note-problem" class="field-error" hidden></p>
 <p id="status" role="status">Import a complete report to approve it.</p>
-<div class="actions"><button id="approve" type="button" disabled>Approve closeout</button><button id="export" type="button" disabled>Download approved CSV</button></div>
+<div class="actions"><button id="approve" type="button" disabled>Approve closeout</button><button id="export" type="button" disabled>Download approved CSV</button><button id="prepare-handoff" class="secondary" type="button" disabled>Prepare admin handoff</button><button id="print-approved" class="secondary" type="button" disabled>Print approved report</button></div>
+<div id="handoff" hidden>
+<label for="handoff-message">Message for admin</label>
+<textarea id="handoff-message" rows="6" readonly aria-describedby="handoff-help"></textarea>
+<p id="handoff-help">Copy this message and attach the approved CSV in your usual reporting channel.</p>
+</div>
+</section>
+<section aria-labelledby="archive-heading"><h2 id="archive-heading">Report history and verification</h2>
+<details>
+<summary>Download a local approval register</summary>
+<p>For the selected store, list up to 30 recent business dates with a local approval and the latest report ID for each. Check receipt separately with admin.</p>
+<button id="download-register" class="secondary" type="button" disabled>Download approval register CSV</button>
+<p id="register-status" role="status"></p>
+</details>
+<details id="revision-history" hidden>
+<summary>Local approval history</summary>
+<p>Refresh before handing off a report if someone may have approved a correction in another tab.</p>
+<button id="refresh-history" class="secondary" type="button">Refresh history</button>
+<ol id="revision-entries"></ol>
+<div id="archive-figures" hidden>
+<label for="archive-revision">View approved figures for a revision</label>
+<select id="archive-revision"><option value="">Choose a revision</option></select>
+<dl id="archive-totals" aria-label="Approved figures" hidden></dl>
+<details id="archive-source-details" hidden>
+<summary>Source rows for this revision</summary>
+<dl id="archive-source-rows"></dl>
+</details>
+<div id="archive-comparison" hidden>
+<h3 id="archive-comparison-title"></h3>
+<p id="archive-comparison-note"></p>
+<div class="table-wrap" id="archive-comparison-table" role="region" aria-labelledby="archive-comparison-title" tabindex="0" hidden>
+<table>
+<thead><tr><th scope="col">Measure</th><th scope="col">Selected revision</th><th scope="col">Latest local revision</th></tr></thead>
+<tbody id="archive-changes"></tbody>
+</table>
+</div>
+</div>
+</div>
+</details>
+<details id="history-backup" hidden>
+<summary>Back up or restore local history</summary>
+<p>A backup contains figures and IDs for this store and date. Keep it with the approved CSVs in the official archive. Select only backups from that archive.</p>
+<button id="backup-download" class="secondary" type="button" disabled>Download history backup</button>
+<p><label><input id="restore-confirm" type="checkbox"> I checked with admin that the backup contains the latest revision for this close.</label></p>
+<label for="backup-restore">Restore to a browser with no history for this close <input id="backup-restore" type="file" accept=".json,application/json" disabled></label>
+<p id="backup-status" role="status"></p>
+</details>
+<details class="verify-export">
+<summary>Verify a downloaded closeout CSV</summary>
+<p>Enter the expected store and date above, then choose the file you plan to send. This check uses this browser’s local approval history.</p>
+<label for="verify-file">Approved CSV <input id="verify-file" type="file" accept=".csv,text/csv"></label>
+<p id="verify-status" role="status"></p>
+</details>
+</section>
+<section aria-labelledby="timer-heading">
+<details><summary id="timer-heading">Pilot timing</summary>
+<p>Set the store and date, choose the workflow, and time active prep and corrections. Pause during interruptions or when waiting for a source. Download the timing before reloading or clearing this close.</p>
+<label for="timer-workflow">Workflow <select id="timer-workflow"><option value="baseline">Existing process</option><option value="prototype">Closeout app</option></select></label>
+<dl id="timer-figures"><div><dt>Preparation</dt><dd id="timer-prep">Untimed</dd></div><div><dt>Corrections</dt><dd id="timer-correction">Untimed</dd></div></dl>
+<p id="timer-status" role="status">Set the expected store and date to begin timing.</p>
+<div class="actions">
+<button id="timer-start-prep" class="secondary" type="button" disabled>Time prep</button>
+<button id="timer-start-correction" class="secondary" type="button" disabled>Time corrections</button>
+<button id="timer-pause" class="secondary" type="button" disabled>Pause timer</button>
+<button id="timer-download" class="secondary" type="button" disabled>Download timing CSV</button>
+<button id="timer-next" class="secondary" type="button" disabled>Start another timing</button>
+</div>
+</details>
+<details>
+<summary>Compare shadow-close timings</summary>
+<p>Choose one timing CSV for each workflow from the same store and business date.</p>
+<div class="scope">
+<label for="compare-baseline">Existing process timing CSV <input id="compare-baseline" type="file" accept=".csv,text/csv"></label>
+<label for="compare-prototype">Closeout app timing CSV <input id="compare-prototype" type="file" accept=".csv,text/csv"></label>
+</div>
+<p id="timing-comparison-status" role="status"></p>
+<div class="table-wrap" id="timing-comparison" hidden role="region" aria-label="Timing comparison" tabindex="0">
+<table>
+<thead><tr><th scope="col">Active work</th><th scope="col">Existing (sec)</th><th scope="col">App (sec)</th><th scope="col">App minus existing (sec)</th></tr></thead>
+<tbody id="timing-comparison-rows"></tbody>
+</table>
+</div>
+</details>
 </section>
 <footer><button id="clear-close" class="secondary" type="button" disabled>Clear this close from the screen</button><p>Use this before handing off a shared computer. It leaves the browser’s approval history and downloaded files in place.</p></footer>
 </main>
+<article id="printed-close" hidden>
+<h1>Approved restaurant closeout</h1>
+<p id="print-scope"></p>
+<dl id="print-figures"></dl>
+<dl id="print-metadata"></dl>
+<div id="print-note-section" hidden><h2>Manager note</h2><p id="print-note"></p></div>
+</article>
+<p id="print-instruction">Open Restaurant closeout and choose Print approved report to prepare a print copy.</p>
 </body>
 </html>

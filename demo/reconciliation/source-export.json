@@ -28,6 +28,16 @@
         {"visibleAt": "2026-12-04T00:18:00-08:00", "salesCents": 680000, "foodCostCents": 204000, "workedQuarterHours": 330, "scheduledQuarterHours": 320},
         {"visibleAt": "2026-12-04T09:20:00-08:00", "salesCents": 680000, "foodCostCents": 193800, "workedQuarterHours": 328, "scheduledQuarterHours": 320}
       ]
+    },
+    {
+      "businessDate": "2026-12-04",
+      "period": ["2026-12-04T06:00:00-08:00", "2026-12-05T00:00:00-08:00"],
+      "deadline": "2026-12-05T00:30:00-08:00",
+      "snapshots": [
+        {"visibleAt": "2026-12-05T01:00:00-08:00", "salesCents": 87000, "foodCostCents": 23100, "workedQuarterHours": 140, "scheduledQuarterHours": 144},
+        {"visibleAt": "2026-12-05T00:30:00-08:00", "salesCents": 0, "foodCostCents": 21000, "workedQuarterHours": 137, "scheduledQuarterHours": 144},
+        {"visibleAt": "2026-12-05T00:15:00-08:00", "salesCents": 0, "foodCostCents": 19000, "workedQuarterHours": 136, "scheduledQuarterHours": 144}
+      ]
     }
   ]
 }

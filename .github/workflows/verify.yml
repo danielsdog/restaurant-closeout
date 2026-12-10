@@ -8,6 +8,10 @@ jobs:
   walkthrough:
     runs-on: windows-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, edge]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,7 +19,22 @@ jobs:
           node-version: "26"
       - name: Verify application scripts
         run: |
+          node --check closeout-data.js
+          node --check closeout-export.js
           node --check closeout.js
           node --check revisions.js
-      - name: Replay fictional closeouts in Chrome
-        run: node tests/walkthrough.mjs
+          node --check pilot-timer.js
+          node --test tests/closeout-data.test.mjs
+      - name: Replay fictional closeouts offline in the packaged demo
+        shell: pwsh
+        run: |
+          if ('${{ matrix.browser }}' -eq 'edge') {
+            $env:CLOSEOUT_BROWSER_PATH = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
+          }
+          $test = Join-Path $PWD 'tests/walkthrough.mjs'
+          $archive = & ./scripts/package-demo.ps1 -OutputDirectory $env:RUNNER_TEMP
+          $demo = Join-Path $env:RUNNER_TEMP 'restaurant-closeout-demo'
+          Expand-Archive -LiteralPath $archive -DestinationPath $demo
+          Push-Location -LiteralPath $demo
+          try { node $test } finally { Pop-Location }
+          exit $LASTEXITCODE
