@@ -1,0 +1,5 @@
+store_id,business_date,metric,value
+DEMO-303,2026-12-08,net_sales,4800.00
+DEMO-303,2026-12-08,net_sales,4900.00
+DEMO-404,2026-12-08,food_cost,
+DEMO-303,2026-12-09,actual_labor_hours,eighty

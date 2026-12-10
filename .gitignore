@@ -1,0 +1,14 @@
+node_modules/
+coverage/
+browser-*/
+closeout-browser-*/
+downloads/
+operator-data/
+private/
+.env
+.env.*
+*.log
+# Local business plans and drafts intended for individual review.
+/PILOT.md
+/PORTFOLIO.md
+/FOLLOW-UP-GOALS.md

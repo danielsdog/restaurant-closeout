@@ -1,0 +1,33 @@
+{
+  "fictional": true,
+  "store": "DEMO-RECON",
+  "timezone": "America/Los_Angeles",
+  "closes": [
+    {
+      "businessDate": "2026-12-01",
+      "period": ["2026-12-01T06:00:00-08:00", "2026-12-02T00:00:00-08:00"],
+      "deadline": "2026-12-02T00:30:00-08:00",
+      "snapshots": [
+        {"visibleAt": "2026-12-02T00:20:00-08:00", "salesCents": 612000, "foodCostCents": 183600, "workedQuarterHours": 303, "scheduledQuarterHours": 300}
+      ]
+    },
+    {
+      "businessDate": "2026-12-02",
+      "period": ["2026-12-02T06:00:00-08:00", "2026-12-03T00:00:00-08:00"],
+      "deadline": "2026-12-03T00:30:00-08:00",
+      "snapshots": [
+        {"visibleAt": "2026-12-03T00:15:00-08:00", "salesCents": 528000, "foodCostCents": null, "workedQuarterHours": 288, "scheduledQuarterHours": 296},
+        {"visibleAt": "2026-12-03T07:00:00-08:00", "salesCents": 528000, "foodCostCents": 157995, "workedQuarterHours": 288, "scheduledQuarterHours": 296}
+      ]
+    },
+    {
+      "businessDate": "2026-12-03",
+      "period": ["2026-12-03T06:00:00-08:00", "2026-12-04T00:00:00-08:00"],
+      "deadline": "2026-12-04T00:30:00-08:00",
+      "snapshots": [
+        {"visibleAt": "2026-12-04T00:18:00-08:00", "salesCents": 680000, "foodCostCents": 204000, "workedQuarterHours": 330, "scheduledQuarterHours": 320},
+        {"visibleAt": "2026-12-04T09:20:00-08:00", "salesCents": 680000, "foodCostCents": 193800, "workedQuarterHours": 328, "scheduledQuarterHours": 320}
+      ]
+    }
+  ]
+}

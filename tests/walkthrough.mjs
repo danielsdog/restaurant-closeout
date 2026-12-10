@@ -1,0 +1,454 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import { pathToFileURL } from "node:url";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { runFictionalReconciliation } from "./fictional-reconciliation.mjs";
+
+const chromePath = process.env.CHROME_PATH ?? (process.platform === "win32"
+ ? path.join(process.env.ProgramFiles ?? "C:/Program Files","Google/Chrome/Application/chrome.exe")
+ : process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome");
+const run = await fs.mkdtemp(path.join(os.tmpdir(), "closeout-browser-"));
+const out = path.resolve(".");
+const downloads = path.join(run,"downloads");
+await fs.mkdir(downloads);
+const chrome = spawn(chromePath, ["--headless=new","--disable-gpu","--no-sandbox","--disable-software-rasterizer","--disable-gpu-watchdog","--no-first-run","--no-default-browser-check","--remote-debugging-port=0","--user-data-dir="+path.join(run,"profile"),"about:blank"], {stdio:"ignore",windowsHide:true});
+let launchError;
+chrome.on("error", error=>{launchError=error;});
+let ws;
+try {
+let port;
+for(let i=0;i<100;i++){
+  if(launchError) throw new Error("Could not start Chrome. Check CHROME_PATH.",{cause:launchError});
+  try { port=(await fs.readFile(path.join(run,"profile/DevToolsActivePort"),"utf8")).split(/\r?\n/)[0]; break; } catch { await delay(100); }
+}
+assert(port,"Chrome did not start");
+const endpoint = "http://localhost:" + port;
+const pages = await (await fetch(endpoint+"/json/list")).json();
+const connections = [];
+const requests = [];
+const pageConsoleCalls = [];
+async function connect(page) {
+ const socket = new WebSocket(page.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{socket.addEventListener("open",resolve);socket.addEventListener("error",event=>reject(event.error ?? new Error(event.message)));});
+ connections.push(socket);
+ let id=0;
+ const tasks=new Map();
+ socket.addEventListener("message",({data})=>{
+  const msg=JSON.parse(data);
+  if (msg.method === "Network.requestWillBeSent") requests.push(new URL(msg.params.request.url).protocol);
+  if (msg.method === "Runtime.consoleAPICalled") pageConsoleCalls.push(msg.params.type);
+  const task=tasks.get(msg.id);
+  if(task){tasks.delete(msg.id); msg.error?task.reject(Error(JSON.stringify(msg.error))):task.resolve(msg.result);}
+ });
+ socket.addEventListener("close",()=>{
+  for (const task of tasks.values()) task.reject(new Error("Chrome debugging connection closed"));
+ });
+ return function command(method,params={}) {
+  return new Promise((resolve,reject)=>{tasks.set(++id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});
+ };
+}
+const mainTab = await connect(pages.find(page=>page.type==="page"));
+let send = mainTab;
+ws = connections;
+async function evaluate(expression) {
+ const res=await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
+ if(res.exceptionDetails) throw Error(JSON.stringify(res.exceptionDetails));
+ return res.result.value;
+}
+async function until(expression){
+ for(let i=0;i<100;i++){const value=await evaluate(expression);if(value)return value;await delay(50);}
+ throw Error("Timed out: "+expression);
+}
+await send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:downloads});
+await send("Network.enable");
+await send("Runtime.enable");
+await send("Page.navigate",{url:pathToFileURL(path.join(out,"index.html")).href});
+await until("document.readyState === 'complete' && Boolean(document.querySelector('#demo'))");
+assert.equal(await evaluate("getComputedStyle(document.body).backgroundColor"),"rgb(238, 243, 241)");
+const click = id=>evaluate("document.getElementById("+JSON.stringify(id)+").click()");
+const inspect = ()=>evaluate("({ revision:document.querySelector('#revision').innerText, mismatch:document.querySelector('#scope-status').textContent, identity:document.querySelector('#identity').innerText, issues:document.querySelector('#issues').innerText, measures:document.querySelector('#measures').innerText, approve:!document.querySelector('#approve').disabled, export:!document.querySelector('#export').disabled, status:document.querySelector('#status').innerText })");
+async function upload(file){
+ const {root}=await send("DOM.getDocument");
+ const {nodeId}=await send("DOM.querySelector",{nodeId:root.nodeId,selector:"#upload"});
+ await send("DOM.setFileInputFiles",{files:[file],nodeId});
+ await until("!document.querySelector('#identity').innerText.startsWith('Reading') && !document.querySelector('#status').innerText.startsWith('Checking')");
+ return inspect();
+}
+async function scope(store, date){
+ await evaluate(`for (const [id,value] of Object.entries(${JSON.stringify({"expected-store":store,"expected-date":date})})) {
+   const field=document.getElementById(id);
+   field.value=value;
+   field.dispatchEvent(new Event("input",{bubbles:true}));
+ }`);
+ await until("!document.querySelector('#status').innerText.startsWith('Checking')");
+}
+async function confirmFirstApproval(){
+ if (await evaluate("!document.querySelector('#first-approval-warning').hidden && !document.querySelector('#first-approval').checked")) await click("first-approval");
+}
+async function approve(){
+ await confirmFirstApproval();
+ await click("approve");
+ await until("!document.querySelector('#export').disabled");
+}
+const clean=path.join(out,"sample-clean.csv");
+const errors=path.join(out,"sample-errors.csv");
+const base=(await fs.readFile(clean,"utf8")).replace(/^\uFEFF/,"");
+async function fixture(name,csv){const file=path.join(run,name+".csv");await fs.writeFile(file,csv);return file;}
+async function download(id){
+ const old=await fs.readdir(downloads);
+ await click(id);
+ for(let i=0;i<100;i++){
+  const names=await fs.readdir(downloads);
+  const name=names.find(name=>name.endsWith(".csv")&&!old.includes(name));
+  if(name)return {name,text:await fs.readFile(path.join(downloads,name),"utf8")};
+  await delay(50);
+ }
+ throw Error("No download for "+id);
+}
+async function note(text){
+ await evaluate("document.querySelector('#note').focus();document.querySelector('#note').select()");
+ await send("Input.insertText",{text});
+}
+let state=await upload(clean);
+assert(!state.approve && !state.export);
+assert.match(state.mismatch,/Enter a valid expected store ID and business date/);
+await scope("DEMO-202","2026-12-08");
+assert.match((await inspect()).mismatch,/Expected DEMO-202.*DEMO-101/);
+assert(!(await inspect()).approve);
+await scope("DEMO-101","2026-12-07");
+assert.match((await inspect()).mismatch,/2026-12-07.*2026-12-08/);
+assert(!(await inspect()).approve);
+await scope("DEMO-101","2026-12-08");
+state=await inspect();
+assert(!state.approve && !state.export);
+assert.match(state.status,/Check the official archive/);
+await confirmFirstApproval();
+assert((await inspect()).approve);
+for(const value of ["DEMO-101","2026-12-08","sample-clean.csv"])assert(state.identity.includes(value));
+for(const value of ["$6,400.00","$1,920.00","30.00%","82.50 h","80.00 h","+2.50 h","CSV line 2"])assert(state.measures.includes(value));
+assert.match(state.issues,/over schedule/);
+await note('Count checked, "ready"');
+await approve();
+const first=await download("export");
+assert.equal(first.text.split("\r\n")[0],"store_id,business_date,net_sales_usd,food_cost_usd,food_cost_percent,actual_labor_hours,scheduled_labor_hours,labor_variance_hours,manager_note,source_file,approved_at_utc,revision,report_id,replaces_report_id");
+assert.match(first.text,/"DEMO-101","2026-12-08",6400.00,1920.00,30.00,82.50,80.00,2.50,"Count checked, ""ready""","sample-clean.csv","\d{4}-/);
+const retainedFirst = await evaluate('readRevisions("DEMO-101","2026-12-08")');
+assert.equal(retainedFirst.length,1);
+assert.deepEqual(Object.keys(retainedFirst[0]).sort(),["amounts","approvedAt","fingerprint","id","number","replaces","source"]);
+assert.equal(retainedFirst[0].amounts,"[6400,1920,82.5,80]");
+assert.match(retainedFirst[0].fingerprint,/^[0-9a-f]{64}$/);
+assert(!JSON.stringify(retainedFirst).includes("Count checked"));
+const firstId = first.text.match(/,1,"([0-9a-f-]{36})",""\r?\n$/)[1];
+assert.match(first.name,/closeout-DEMO-101-2026-12-08-r1-/);
+await note("Revised note");
+assert.deepEqual([(await inspect()).approve,(await inspect()).export],[true,false]);
+await approve();
+assert.match((await inspect()).status,/Approved revision 2/);
+const noteUpdate = await download("export");
+const noteUpdateId = noteUpdate.text.match(/,2,"([0-9a-f-]{36})","[0-9a-f-]{36}"/)[1];
+assert(noteUpdate.text.includes(firstId));
+await scope("DEMO-101","2026-12-07");
+assert(!(await inspect()).export);
+await scope("DEMO-101","2026-12-08");
+assert(!(await inspect()).export);
+state=await upload(clean);
+assert(state.approve&&!state.export);
+state=await upload(errors);
+for(const value of ["duplicate net_sales","missing food_cost value","invalid actual_labor_hours value","Mixed store IDs","Mixed business dates","Missing scheduled_labor_hours row"])assert(state.issues.includes(value),value);
+assert(!state.approve&&!state.export);
+assert.equal(await evaluate("document.activeElement.id"),"review-heading");
+await send("Input.dispatchKeyEvent",{type:"keyDown",key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+await send("Input.dispatchKeyEvent",{type:"keyUp",key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+assert.equal(await evaluate("document.activeElement.id"),"retry-import");
+await send("Input.dispatchKeyEvent",{type:"keyDown",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+await send("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+assert.equal(await evaluate("document.activeElement.id"),"upload");
+console.log("Closing manager: clean upload, approved download bytes, note/input invalidation, and all six error messages pass.");
+
+await click("demo");
+await until("!document.querySelector('#approve').disabled");
+assert.match((await inspect()).identity,/Fictional demo/);
+await scope("DEMO-202","2026-12-08");
+const normal=await fixture("normal",base.replaceAll("DEMO-101","DEMO-202").replace("82.50","78.00"));
+state=await upload(normal);
+assert.match(state.measures,/-2.00 h/);
+assert.equal(state.issues,"");
+assert(!state.approve&&!state.export);
+await approve();
+assert((await inspect()).export);
+await download("export");
+await scope("DEMO-505","2026-12-08");
+const zero=await fixture("zero",base.replaceAll("DEMO-101","DEMO-505").replace("6400.00","0.00"));
+state=await upload(zero);
+assert.match(state.issues,/Net sales are zero/);
+assert.match(state.measures,/Unavailable/);
+await approve();
+assert.match((await download("export")).text,/0.00,1920.00,,82.50/);
+console.log("General manager: under schedule, over schedule, invalid report, and zero-sales review/export pass.");
+
+await scope("DEMO-303","2026-12-08");
+const incomplete=await fixture("incomplete",base.replaceAll("DEMO-101","DEMO-303").replace(/^.*food_cost.*\r?\n/m,""));
+state=await upload(incomplete);
+assert.match(state.identity,/DEMO-303/);
+assert.match(state.issues,/Missing food_cost row/);
+assert(!state.approve&&!state.export);
+await scope("DEMO-101","2026-12-08");
+const corrected=path.join(out,"sample-corrected.csv");
+state=await upload(corrected);
+assert.match(state.measures,/29.00%/);
+assert.match(state.revision,/revision 2/);
+assert.match(state.revision,/\$1,920\.00 → \$1,856\.00/);
+await note("Corrected food cost after source review");
+await approve();
+const second=await download("export");
+assert.notEqual(first.name,second.name);
+assert.match(second.text,/1856.00,29.00.*Corrected food cost/);
+assert.equal(first.text,await fs.readFile(path.join(downloads,first.name),"utf8"));
+const correctedId = second.text.match(/,3,"([0-9a-f-]{36})","[0-9a-f-]{36}"/)[1];
+assert(second.text.includes(noteUpdateId));
+assert.match(second.name,/closeout-DEMO-101-2026-12-08-r3-/);
+assert.match(second.text,/"DEMO-101","2026-12-08",6400.00,1856.00,29.00,82.50,80.00,2.50/);
+await send("Page.reload");
+await until("document.readyState === 'complete' && document.querySelector('#status').innerText === 'Import a complete report to approve it.'");
+await scope("DEMO-101","2026-12-08");
+assert.match((await inspect()).revision,/revision 3/);
+state=await upload(clean);
+assert(!state.approve && !state.export);
+assert(await evaluate("!document.querySelector('#restore-warning').hidden"));
+await click("restore");
+assert((await inspect()).approve);
+const correctedText = await fs.readFile(corrected,"utf8");
+const [header, ...rows] = correctedText.replace(/^\uFEFF/,"").trim().split(/\r?\n/);
+const equivalentRows = rows.reverse().map(row=>row.replace("1856.00","1856"));
+const duplicate = await fixture("renamed-reordered", [header, ...equivalentRows].join("\n"));
+state=await upload(duplicate);
+assert(state.approve && !state.export);
+assert.match(state.revision,/imported totals match/);
+await note("Corrected food cost after source review");
+await approve();
+assert.match((await inspect()).status,/match approved revision 3/);
+await fs.unlink(path.join(downloads,second.name));
+assert.deepEqual(await download("export"),second);
+assert.match(correctedId,/^[0-9a-f-]{36}$/);
+console.log("District: store/date guard, linked replacements, reload persistence, duplicate re-export, and superseded figures guard pass.");
+
+const crewIssue=await fixture("missing-count",base.replace("1920.00",""));
+state=await upload(crewIssue);
+assert.match(state.issues,/Line 3: missing food_cost/);
+assert(!state.approve);
+await upload(corrected);
+assert((await inspect()).approve);
+console.log("Crew/shift lead: simulated missing count upstream; manager upload blocked before and eligible after upstream correction.");
+const schemaBad=await fixture("invalid-date",base.replaceAll("2026-12-08","2026-02-30"));
+assert.match((await upload(schemaBad)).issues,/real date/);
+const quoteBad=await fixture("invalid-quotes",base.replace(",1920.00",',"1920.00'));
+assert.match((await upload(quoteBad)).issues,/unclosed quoted/);
+await scope("DEMO-606","2026-12-08");
+const quoted=await fixture("quoted",base.replaceAll("DEMO-101","DEMO-606").replace("1920.00",'"1920.00"'));
+assert.match((await upload(quoted)).measures,/30.00%/);
+await note("=1+1");
+await approve();
+assert.match((await download("export")).text,/"'=1\+1"/);
+for(const filename of ["sample-clean.csv","sample-corrected.csv","sample-errors.csv"]){
+ const old=await fs.readdir(downloads);
+ await evaluate("document.querySelector('a[href="+JSON.stringify(filename)+"]').click()");
+ for(let i=0;i<100;i++){
+   if((await fs.readdir(downloads)).includes(filename))break;
+   await delay(50);
+ }
+ assert(!(old.includes(filename)));
+ assert.deepEqual(await fs.readFile(path.join(downloads,filename)),await fs.readFile(path.join(out,filename)));
+}
+for (const [width,height,mobile] of [[1366,768,false],[768,1024,true],[390,844,true]]) {
+ await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile,hasTouch:mobile});
+ assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"), "Page fits " + width + " px");
+ assert(await evaluate("!document.querySelector('#review-next').hidden"));
+}
+await send("Emulation.clearDeviceMetricsOverride");
+console.log("Additional checks: keyboard recovery, next action, sample links, CSV quoting, and laptop/tablet/phone widths pass.");
+
+const badFiles = [
+ ["oversized",Buffer.alloc(1024*1024+1,0x61),/File exceeds 1 MB/],
+ ["large-field",base.replace("1920.00","9".repeat(257)),/Line 3: a CSV field exceeds 256 characters/],
+ ["many-rows",base.trim()+"\n"+("DEMO-101,2026-12-08,net_sales,6400.00\n").repeat(30),/Too many CSV records/],
+ ["extra-column",base.replace("1920.00","1920.00,extra"),/expected 4 columns/],
+ ["bad-header",base.replace("store_id,business_date","business_date,store_id"),/Use the header/],
+ ["control-character",base.replace("1920.00","1920\u0000.00"),/unsupported control characters/],
+ ["invalid-utf8",Buffer.concat([Buffer.from(base),Buffer.from([0xc3,0x28])]),/not valid UTF-8/],
+];
+await scope("DEMO-101","2026-12-08");
+for (const [name,bytes,message] of badFiles) {
+ state=await upload(await fixture(name,bytes));
+ assert.match(state.issues,message,name);
+ assert(!state.approve && !state.export,name);
+}
+const literalName = '+<em data-closeout-demo="literal">file</em>.csv';
+await scope("DEMO-808","2026-12-08");
+await evaluate(`(() => {
+ const transfer = new DataTransfer();
+ transfer.items.add(new File([${JSON.stringify(base.replaceAll("DEMO-101","DEMO-808"))}], ${JSON.stringify(literalName)}));
+ const field = document.querySelector("#upload");
+ field.files = transfer.files;
+ field.dispatchEvent(new Event("change",{bubbles:true}));
+})()`);
+await until("document.querySelector('#status').innerText.includes('Check the official archive')");
+assert((await inspect()).identity.includes(literalName));
+assert(!(await evaluate("Boolean(document.querySelector('[data-closeout-demo]'))")));
+await note("a".repeat(501));
+assert.equal(await evaluate("document.querySelector('#note').value.length"),500);
+await note("\u200B ＝1+1");
+await approve();
+const safeExport = await download("export");
+assert(safeExport.text.includes("\"'\u200B ＝1+1\""));
+assert(safeExport.text.includes(',"\'+' + literalName.slice(1).replaceAll('"','""') + '",'));
+assert.match(safeExport.text,/net_sales_usd,food_cost_usd,food_cost_percent/);
+console.log("CSV boundaries, UTF-8, literal filename display, note length, and spreadsheet-safe note and filename pass.");
+await runFictionalReconciliation({scope, fixture, upload, approve, download, click, inspect, note});
+const concurrent = await fixture("concurrent",base.replaceAll("DEMO-101","DEMO-707"));
+await scope("DEMO-707","2026-12-08");
+await upload(concurrent);
+await approve();
+const concurrentFirst = await download("export");
+const otherTarget = await send("Target.createTarget",{url:"about:blank"});
+const openPages = await (await fetch(endpoint+"/json/list")).json();
+const otherTab = await connect(openPages.find(page=>page.id===otherTarget.targetId));
+send = otherTab;
+await send("Network.enable");
+await send("Runtime.enable");
+await send("Page.navigate",{url:pathToFileURL(path.join(out,"index.html")).href});
+await until("document.readyState === 'complete' && Boolean(document.querySelector('#demo'))");
+await scope("DEMO-707","2026-12-08");
+await upload(concurrent);
+send = mainTab;
+await note("Corrected in the first tab");
+await approve();
+send = otherTab;
+await note("This tab still has revision 1");
+await click("approve");
+await until("document.querySelector('#status').innerText.includes('changed in another tab')");
+assert(!(await inspect()).export);
+assert.match((await inspect()).revision,/revision 2/);
+await approve();
+send = mainTab;
+const beforeStale = await fs.readdir(downloads);
+await click("export");
+await until("document.querySelector('#status').innerText.includes('no longer current')");
+assert(!(await inspect()).export);
+assert.match((await inspect()).revision,/revision 3/);
+assert.deepEqual(await fs.readdir(downloads),beforeStale);
+assert(beforeStale.includes(concurrentFirst.name));
+console.log("Two tabs: stale approval attempt requires review; superseded approved snapshot cannot download.");
+
+const simultaneous = await fixture("simultaneous",base.replaceAll("DEMO-101","DEMO-909"));
+for (const tab of [mainTab,otherTab]) {
+ send = tab;
+ await scope("DEMO-909","2026-12-08");
+ await upload(simultaneous);
+ await confirmFirstApproval();
+}
+await Promise.all([mainTab,otherTab].map(tab=>tab("Runtime.evaluate",{expression:"document.querySelector('#approve').click()"})));
+const tabStates = [];
+for (const tab of [mainTab,otherTab]) {
+ send = tab;
+ await until("!document.querySelector('#status').innerText.startsWith('Checking')");
+ tabStates.push(await inspect());
+}
+assert.equal(tabStates.filter(tab=>tab.export).length,1);
+assert.match(tabStates.find(tab=>!tab.export).status,/changed in another tab/);
+assert.equal((await evaluate('readRevisions("DEMO-909","2026-12-08")')).length,1);
+send = mainTab;
+console.log("Simultaneous approval in two tabs creates one first revision and requires the losing tab to review it.");
+
+const browser = await connect(await (await fetch(endpoint+"/json/version")).json());
+const {browserContextId} = await browser("Target.createBrowserContext");
+const {targetId: freshTarget} = await browser("Target.createTarget", {
+ url:"about:blank",
+ browserContextId,
+});
+const contextPages = await (await fetch(endpoint+"/json/list")).json();
+send = await connect(contextPages.find(page=>page.id===freshTarget));
+await send("Network.enable");
+await send("Runtime.enable");
+await send("Page.navigate",{url:pathToFileURL(path.join(out,"index.html")).href});
+await until("document.readyState === 'complete' && Boolean(document.querySelector('#demo'))");
+await scope("DEMO-101","2026-12-08");
+state=await upload(corrected);
+assert.match(state.status,/Check the official archive/);
+assert(!state.approve && !state.export);
+assert.equal(state.revision,"");
+await browser("Target.disposeBrowserContext",{browserContextId});
+send = mainTab;
+console.log("A separate browser context cannot see the original history and requires the archive check before approval.");
+
+await scope("DEMO-101","2026-12-08");
+await upload(corrected);
+await note("Corrected food cost after source review");
+await approve();
+await click("clear-close");
+assert.deepEqual(await evaluate("['expected-store','expected-date','upload','note'].map(id=>document.getElementById(id).value)"),["","","",""]);
+state=await inspect();
+assert(!state.approve && !state.export);
+assert.equal(state.measures,"");
+assert.equal(state.revision,"");
+await scope("DEMO-101","2026-12-08");
+assert.match((await inspect()).revision,/revision 3/);
+await upload(corrected);
+await note("Corrected food cost after source review");
+await approve();
+await evaluate(`new Promise((resolve, reject) => {
+ const request = indexedDB.deleteDatabase("restaurant-closeout");
+ request.onsuccess = resolve;
+ request.onerror = () => reject(request.error);
+ request.onblocked = () => reject(new Error("Browser could not clear test history"));
+})`);
+await click("export");
+await until("document.querySelector('#status').innerText.includes('no longer has the approval history')");
+assert.deepEqual([(await inspect()).approve,(await inspect()).export],[false,false]);
+await send("Page.enable");
+await send("Page.reload");
+await until("document.readyState === 'complete' && document.querySelector('#status').innerText === 'Import a complete report to approve it.'");
+await click("demo");
+await until("document.querySelector('#status').innerText.includes('Check the official archive')");
+assert.deepEqual([(await inspect()).approve,(await inspect()).export],[false,false]);
+console.log("Clearing the working screen preserves history; cleared browser storage blocks stale exports and requires the archive check after reload.");
+await evaluate(`(async () => {
+ const database = await openRevisionDatabase();
+ await new Promise((resolve, reject) => {
+   const transaction = database.transaction("approved-revisions","readwrite");
+   transaction.objectStore("approved-revisions").put([{ number: 9 }], '["DEMO-101","2026-12-08"]');
+   transaction.oncomplete = resolve;
+   transaction.onabort = () => reject(transaction.error);
+ });
+})()`);
+await click("demo");
+await until("document.querySelector('#status').innerText.includes('Local revision history is unavailable')");
+assert.deepEqual([(await inspect()).approve,(await inspect()).export],[false,false]);
+console.log("Malformed local history blocks approval and directs the closer to the existing process.");
+
+await send("Page.enable");
+await send("Page.addScriptToEvaluateOnNewDocument",{source:"window.closeoutStorageDeniedForTest = true; IDBFactory.prototype.open = () => { throw new Error('Storage denied for test'); };"});
+await send("Page.reload");
+await until("document.readyState === 'complete' && document.querySelector('#status').innerText === 'Import a complete report to approve it.'");
+await click("demo");
+await until("document.querySelector('#status').innerText.includes('Local revision history is unavailable')");
+assert(await evaluate("window.closeoutStorageDeniedForTest"));
+assert.deepEqual([(await inspect()).approve,(await inspect()).export],[false,false]);
+console.log("Storage denial: approval and export stay blocked with an existing-process fallback.");
+const connectionPolicy = await evaluate(`new Promise(resolve => {
+ const timeout = setTimeout(() => resolve("no policy event"), 1000);
+ document.addEventListener("securitypolicyviolation", event => {
+   clearTimeout(timeout);
+   resolve(event.effectiveDirective);
+ }, {once:true});
+ fetch(location.href).catch(() => {});
+})`);
+assert.equal(connectionPolicy,"connect-src");
+assert(requests.includes("file:"));
+assert.deepEqual([...new Set(requests.filter(protocol=>!["file:","blob:","data:"].includes(protocol)))],[]);
+assert.deepEqual(pageConsoleCalls,[]);
+console.log("Only local file/blob/data activity and no page console calls observed. The page policy blocked a connection probe to the local page.");
+console.log("Artifacts:",downloads);
+} finally { ws?.forEach(socket=>socket.close());chrome.kill(); }

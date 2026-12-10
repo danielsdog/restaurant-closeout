@@ -1,0 +1,5 @@
+store_id,business_date,metric,value
+DEMO-101,2026-12-08,net_sales,6400.00
+DEMO-101,2026-12-08,food_cost,1920.00
+DEMO-101,2026-12-08,actual_labor_hours,82.50
+DEMO-101,2026-12-08,scheduled_labor_hours,80.00

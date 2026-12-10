@@ -1,0 +1,21 @@
+name: Verify closeout
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  walkthrough:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - name: Verify application scripts
+        run: |
+          node --check closeout.js
+          node --check revisions.js
+      - name: Replay fictional closeouts in Chrome
+        run: node tests/walkthrough.mjs

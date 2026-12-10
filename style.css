@@ -1,0 +1,33 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #eef3f1; color: #172d2a; font: 1rem/1.55 system-ui, sans-serif; }
+main { max-width: 58rem; margin: auto; padding: 2rem 1rem 3rem; }
+header { padding: 0.75rem 0.25rem 1rem; }
+.eyebrow { margin: 0; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: #3e665c; }
+h1 { font-size: clamp(2rem, 5vw, 3.3rem); letter-spacing: -0.045em; line-height: 1.1; margin: 0.35rem 0; }
+h2 { font-size: 1.28rem; margin: 0 0 0.65rem; }
+section { border: 1px solid #cbdbd5; border-radius: 1rem; background: white; margin-top: 1rem; padding: clamp(1rem, 4vw, 1.6rem); }
+.actions, .links { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: center; }
+button, input, textarea { font: inherit; }
+button { border: 0; border-radius: 0.55rem; background: #125b4b; color: white; padding: 0.65rem 1rem; min-height: 44px; cursor: pointer; }
+button:disabled { background: #e3e9e6; color: #4d605a; cursor: default; }
+a { color: #125b4b; }
+summary { cursor: pointer; font-weight: 600; }
+textarea { display: block; width: 100%; margin-top: 0.4rem; padding: 0.65rem; border: 1px solid #70867e; border-radius: 0.5rem; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.65rem; text-align: left; vertical-align: top; border-bottom: 1px solid #dce6e2; }
+thead { background: #e8f2ed; }
+td:nth-child(2) { font-weight: 700; font-variant-numeric: tabular-nums; }
+.notice { padding: 0.65rem 1rem; border-radius: 0.5rem; background: #fff2d6; margin: 0.75rem 0; }
+.error { background: #fce8e5; }
+.notice ul { margin: 0.35rem 0; padding-left: 1.3rem; }
+input[type=file] { display: block; max-width: 100%; }
+.scope { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-bottom: 1rem; }
+.scope label { min-width: min(100%, 13rem); }
+.scope input { display: block; width: 100%; margin-top: 0.4rem; padding: 0.45rem; border: 1px solid #70867e; border-radius: 0.5rem; min-height: 44px; color: inherit; }
+#revision { border-left: 3px solid #70998c; padding: 0.15rem 0.8rem; margin: 0.75rem 0 1rem; overflow-wrap: anywhere; }
+#revision p, #revision ul { margin: 0.4rem 0; }
+footer { margin: 1rem 0.25rem 0; color: #3e665c; font-size: 0.9rem; }
+.secondary:not(:disabled) { background: #fff; color: #125b4b; border: 1px solid #70867e; }
+#identity { overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid #276fba; outline-offset: 3px; }

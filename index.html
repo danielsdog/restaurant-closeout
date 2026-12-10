@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Restaurant Closeout</title>
+<link rel="stylesheet" href="style.css">
+<script src="revisions.js" defer></script>
+<script src="closeout.js" defer></script>
+</head>
+<body>
+<main>
+<header><p class="eyebrow">Nightly reporting</p><h1>Restaurant closeout</h1><p>Import totals for one store and one business date, then review and approve the closeout.</p></header>
+<section aria-labelledby="import-heading">
+<h2 id="import-heading">Import totals</h2>
+<p id="scope-help">Enter the store and business date you intend to close. Use the store’s trading date.</p>
+<div class="scope" aria-describedby="scope-help">
+<label for="expected-store">Expected store ID <input id="expected-store" type="text" maxlength="64" spellcheck="false" autocomplete="off"></label>
+<label for="expected-date">Expected business date <input id="expected-date" type="date" autocomplete="off"></label>
+</div>
+<div class="actions"><button id="demo" type="button">Load fictional demo</button><label for="upload">Upload prototype CSV <input id="upload" type="file" accept=".csv,text/csv"></label></div>
+<p class="links"><a href="sample-clean.csv" download>Download clean sample</a><a href="sample-corrected.csv" download>Download corrected sample</a><a href="sample-errors.csv" download>Download error sample</a></p>
+<details><summary>Prototype CSV format</summary><p>Use the header <code>store_id,business_date,metric,value</code> and one row per metric for a single store and date. Store IDs are case-sensitive and start with a letter or digit. Use up to 64 letters, digits, hyphens or underscores. Business dates use YYYY-MM-DD. Use plain nonnegative numbers with up to two decimal places, without currency symbols or thousands separators.</p><p>Required metrics are <code>net_sales</code>, <code>food_cost</code>, <code>actual_labor_hours</code>, and <code>scheduled_labor_hours</code>. Sales and food cost are in USD. Labor values are aggregate hours. The store ID, date, and metric together identify a record.</p></details>
+</section>
+<section aria-labelledby="review-heading">
+<h2 id="review-heading" tabindex="-1">Review closeout</h2>
+<p id="identity">Load a demo or upload a CSV to begin.</p>
+<div id="issues" role="status"></div>
+<p id="retry-import-row" hidden><a id="retry-import" href="#upload">Return to file upload</a></p>
+<p id="scope-status" class="notice error" role="status" hidden></p>
+<div class="table-wrap" id="review" hidden><table><thead><tr><th scope="col">Measure</th><th scope="col">Result</th><th scope="col">Source or calculation</th></tr></thead><tbody id="measures"></tbody></table></div>
+<p id="review-next" hidden><a href="#approve-heading">Go to approval</a></p>
+</section>
+<section aria-labelledby="approve-heading">
+<h2 id="approve-heading" tabindex="-1">Approve and export</h2>
+<div id="revision" role="status" hidden></div>
+<p id="restore-warning" class="notice" hidden><label><input id="restore" type="checkbox"> I checked the source and intend to restore figures from an older revision.</label></p>
+<p id="first-approval-warning" class="notice" hidden><label><input id="first-approval" type="checkbox"> I checked with admin or the closeout archive and confirmed this is the first approval for this store and date.</label><br>If a report already exists, use the usual correction process and tell the GM.</p>
+<label for="note">Manager note (optional)</label>
+<textarea id="note" rows="3" maxlength="500" autocomplete="off" spellcheck="false" placeholder="Add context for the recipient" aria-describedby="note-help"></textarea>
+<p id="note-help">Use up to 500 characters and keep employee or customer details out of the note. A new import or scope change clears the note and approval.</p>
+<p id="status" role="status">Import a complete report to approve it.</p>
+<div class="actions"><button id="approve" type="button" disabled>Approve closeout</button><button id="export" type="button" disabled>Download approved CSV</button></div>
+</section>
+<footer><button id="clear-close" class="secondary" type="button" disabled>Clear this close from the screen</button><p>Use this before handing off a shared computer. It leaves the browser’s approval history and downloaded files in place.</p></footer>
+</main>
+</body>
+</html>
